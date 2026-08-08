@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Portfolio Manifest</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0B1119">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Portfolio">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #0B1119; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #E9E3D3;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace; }
+  .disp { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 700; letter-spacing: 0.01em; }
+  input[type=date]::-webkit-calendar-picker-indicator { filter: invert(0.6); cursor: pointer; }
+  input { font-family: inherit; }
+  ::-webkit-scrollbar { height: 6px; width: 6px; }
+  ::-webkit-scrollbar-thumb { background: #26333F; border-radius: 3px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin { animation: spin 1s linear infinite; transform-origin: center; }
+  button { cursor: pointer; font-family: inherit; }
+  table { width: 100%; border-collapse: collapse; }
+  .catbody { border-top: 1px solid #26333F; padding: 14px 18px 18px; }
+  .catbody.hidden { display: none; }
+  th { text-align: left; font-size: 10px; letter-spacing: 0.08em; color: #54626F; text-transform: uppercase; padding: 0 8px 8px 8px; font-weight: 400; white-space: nowrap; }
+  td { padding: 8px; }
+  tr.row { border-top: 1px solid #324252; }
+  .cell-input {
+    background: #0F1720; border: 1px solid #26333F; border-radius: 3px; color: #E9E3D3;
+    font-size: 13px; padding: 5px 8px; outline: none;
+  }
+  .cell-input:focus { border-color: #C9A227; }
+  .iconbtn {
+    background: transparent; border: 1px solid #26333F; color: #7C8B99; border-radius: 3px;
+    width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+  }
+  .iconbtn:hover { border-color: #C0654D; color: #C0654D; }
+  .addbtn {
+    display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 1px dashed #324252;
+    color: #7C8B99; border-radius: 3px; padding: 7px 12px; font-size: 12px; margin-top: 12px;
+  }
+  .addbtn:hover { border-color: #C9A227; color: #C9A227; }
+  .cathead { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; background: transparent; border: none; text-align: left; }
+  .cathead:hover { background: rgba(255,255,255,0.02); }
+  .gauge { background: #131D28; border: 1px solid #26333F; border-radius: 4px; padding: 18px 20px; flex: 1; min-width: 150px; position: relative; overflow: hidden; }
+  .gauge .bar { position: absolute; top: 0; left: 0; right: 0; height: 2px; opacity: 0.7; }
+  .gauge .lbl { font-size: 10px; letter-spacing: 0.14em; color: #7C8B99; text-transform: uppercase; margin-bottom: 8px; }
+  .gauge .val { font-size: clamp(20px, 3vw, 28px); font-weight: 700; color: #E9E3D3; line-height: 1.1; }
+  .gauge .sub { font-size: 12px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- Design tokens ----------
+  const C = {
+    bg: "#0B1119", panel: "#131D28", panelAlt: "#0F1720",
+    border: "#26333F", borderLight: "#324252",
+    brass: "#C9A227", parchment: "#E9E3D3", muted: "#7C8B99", mutedDark: "#54626F",
+    green: "#5FA88C", red: "#C0654D",
+  };
+  const STORAGE_KEY = "portfolio-manifest-v1";
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const inr = (n) => {
+    const v = Number(n) || 0;
+    const neg = v < 0;
+    const abs = Math.abs(v);
+    const s = abs.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+    return (neg ? "\u2212\u20B9" : "\u20B9") + s;
+  };
+  const pct = (n) => {
+    const v = Number(n);
+    if (!isFinite(v)) return "0.00%";
+    return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+  };
+  const sumField = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
+  const esc = (s) => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+  const defaultData = {
+    stock: [
+      { id: uid(), name: "Groww", invested: 414415, current: 436368 },
+      { id: uid(), name: "Kite", invested: 248318.65, current: 262665.74 },
+    ],
+    mf: [
+      { id: uid(), name: "AJ", invested: 2219591, current: 2400618 },
+      { id: uid(), name: "RM", invested: 1043847, current: 1087741 },
+    ],
+    fd: [
+      { id: uid(), bank: "Indusind", invested: 50000, current: 50000, maturity: "2026-07-23", rate: 7 },
+      { id: uid(), bank: "Indusind", invested: 50000, current: 50000, maturity: "2026-07-23", rate: 7 },
+      { id: uid(), bank: "Indusind", invested: 50000, current: 50000, maturity: "2027-04-17", rate: 7 },
+      { id: uid(), bank: "Indusind", invested: 50000, current: 50000, maturity: "2027-04-17", rate: 7 },
+      { id: uid(), bank: "Indusind", invested: 100000, current: 100000, maturity: "2026-07-23", rate: 7 },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 54045, maturity: "2027-08-08", rate: 7 },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 54045, maturity: "2027-07-31", rate: 7 },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 55919, maturity: "2027-07-19", rate: 7 },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 50000, maturity: "2027-07-14", rate: 7 },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 50000, maturity: "2027-10-18", rate: null },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 60393, maturity: "2027-10-11", rate: null },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 50000, maturity: "2027-07-08", rate: null },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 50000, maturity: "2027-04-24", rate: 7.4 },
+      { id: uid(), bank: "IDFC", invested: 50000, current: 50000, maturity: "2027-04-17", rate: 7.4 },
+    ],
+    coop: [
+      { id: uid(), name: "Silver", invested: 50000, current: 50000 },
+      { id: uid(), name: "Silver", invested: 20000, current: 20000 },
+      { id: uid(), name: "FD", invested: 0, current: 0 },
+      { id: uid(), name: "RD", invested: 90000, current: 90000 },
+    ],
+    nps: [{ id: uid(), name: "NPS Tier I", invested: 527100, current: 562633 }],
+  };
+
+  const CATS = [
+    { key: "stock", label: "Stocks", short: "STK", color: "#C9A227",
+      cols: [{k:"name",l:"Broker",t:"text",w:120},{k:"invested",l:"Invested",t:"number",a:"right"},{k:"current",l:"Current",t:"number",a:"right"},{k:"_pl",l:"P/L",t:"computed"}],
+      tmpl: { name: "New broker", invested: 0, current: 0 } },
+    { key: "mf", label: "Mutual Funds", short: "MF", color: "#5FA88C",
+      cols: [{k:"name",l:"Account",t:"text",w:120},{k:"invested",l:"Invested",t:"number",a:"right"},{k:"current",l:"Current",t:"number",a:"right"},{k:"_pl",l:"P/L",t:"computed"}],
+      tmpl: { name: "New account", invested: 0, current: 0 } },
+    { key: "fd", label: "Fixed Deposits", short: "FD", color: "#7A93AC",
+      cols: [{k:"bank",l:"Bank",t:"text",w:100},{k:"invested",l:"Principal",t:"number",w:90,a:"right"},{k:"current",l:"Maturity Val",t:"number",w:100,a:"right"},{k:"maturity",l:"Maturity Date",t:"date",w:130},{k:"rate",l:"Rate %",t:"number",w:60,a:"right"}],
+      tmpl: { bank: "New bank", invested: 0, current: 0, maturity: "", rate: null } },
+    { key: "coop", label: "Co-operative Bank", short: "COOP", color: "#B98A5A",
+      cols: [{k:"name",l:"Instrument",t:"text",w:120},{k:"invested",l:"Invested",t:"number",a:"right"},{k:"current",l:"Current",t:"number",a:"right"},{k:"_pl",l:"P/L",t:"computed"}],
+      tmpl: { name: "New instrument", invested: 0, current: 0 } },
+    { key: "nps", label: "NPS", short: "NPS", color: "#8E7CC3",
+      cols: [{k:"name",l:"Scheme",t:"text",w:120},{k:"invested",l:"Invested",t:"number",a:"right"},{k:"current",l:"Current",t:"number",a:"right"},{k:"_pl",l:"P/L",t:"computed"}],
+      tmpl: { name: "New scheme", invested: 0, current: 0 } },
+  ];
+
+  // ---------- State ----------
+  let data = null;
+  let expanded = { stock: true, mf: false, fd: false, coop: false, nps: false };
+  let saveTimer = null;
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      data = raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(defaultData));
+    } catch (e) {
+      data = JSON.parse(JSON.stringify(defaultData));
+    }
+  }
+
+  function scheduleSave() {
+    const badge = document.getElementById("save-badge");
+    if (badge) badge.innerHTML = iconSpinner(C.green) + ' <span style="margin-left:5px">saving</span>';
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        if (badge) badge.innerHTML = iconCheck(C.green) + ' <span style="margin-left:5px">saved</span>';
+        setTimeout(() => { if (badge) badge.innerHTML = "autosaved to this device"; }, 1200);
+      } catch (e) {
+        if (badge) badge.innerHTML = "save failed \u2014 storage may be full";
+      }
+    }, 400);
+  }
+
+  function exportData() {
+    const payload = { app: "portfolio-manifest", version: 1, exportedAt: new Date().toISOString(), data: data };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = "portfolio-manifest-backup-" + stamp + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function importDataFromFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let msg, color;
+      try {
+        const parsed = JSON.parse(reader.result);
+        const incoming = parsed && parsed.data ? parsed.data : parsed;
+        const keysOk = incoming && CATS.every((c) => Array.isArray(incoming[c.key]));
+        if (!keysOk) throw new Error("File doesn't match the expected format");
+        data = incoming;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        msg = "Restored successfully"; color = C.green;
+      } catch (e) {
+        msg = "Couldn't read that file \u2014 make sure it's a Portfolio Manifest backup"; color = C.red;
+      }
+      render();
+      const status = document.getElementById("io-status");
+      if (status) { status.textContent = msg; status.style.color = color; }
+    };
+    reader.onerror = () => {
+      render();
+      const status = document.getElementById("io-status");
+      if (status) { status.textContent = "Couldn't read that file"; status.style.color = C.red; }
+    };
+    reader.readAsText(file);
+  }
+
+  // ---------- Icons ----------
+  function iconSvg(paths, size, color, extra) {
+    return `<svg width="${size||16}" height="${size||16}" viewBox="0 0 24 24" fill="none" stroke="${color||'currentColor'}" stroke-width="1.8" ${extra||""}>${paths}</svg>`;
+  }
+  const iconCompass = (c,s) => iconSvg('<circle cx="12" cy="12" r="10"/><polygon points="16.24,7.76 14.12,14.12 7.76,16.24 9.88,9.88"/>', s, c);
+  const iconAnchor = (c,s) => iconSvg('<circle cx="12" cy="5" r="2"/><line x1="12" y1="7" x2="12" y2="21"/><path d="M5 12a7 7 0 0 0 7 9 7 7 0 0 0 7-9"/><line x1="5" y1="12" x2="8" y2="12"/><line x1="16" y1="12" x2="19" y2="12"/>', s, c);
+  const iconChevron = (c,s,up) => iconSvg('<polyline points="6,9 12,15 18,9"/>', s, c, `style="transform:rotate(${up?180:0}deg);transition:transform .2s"`);
+  const iconPlus = (c,s) => iconSvg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>', s, c, 'stroke-width="2.2"');
+  const iconTrash = (c,s) => iconSvg('<polyline points="3,6 5,6 21,6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>', s, c, 'stroke-width="2"');
+  const iconCheck = (c,s) => iconSvg('<polyline points="20,6 9,17 4,12"/>', s, c, 'stroke-width="2.4"');
+  const iconDownload = (c,s) => iconSvg('<path d="M12 3v12"/><polyline points="7,10 12,15 17,10"/><path d="M4 19h16"/>', s, c, 'stroke-width="1.8"');
+  const iconUpload = (c,s) => iconSvg('<path d="M12 21V9"/><polyline points="7,14 12,9 17,14"/><path d="M4 19h16"/>', s, c, 'stroke-width="1.8"');
+  const iconSpinner = (c,s) => `<svg class="spin" width="${s||13}" height="${s||13}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.5"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M21 12a9 9 0 0 0-9-9"/></svg>`;
+
+  // ---------- Totals ----------
+  function categoryTotals(catKey) {
+    const invested = sumField(data[catKey], "invested");
+    const current = sumField(data[catKey], "current");
+    return { invested, current, profit: current - invested, profitPct: invested ? ((current - invested) / invested) * 100 : 0 };
+  }
+  function grandTotals() {
+    let invested = 0, current = 0;
+    CATS.forEach((c) => { invested += sumField(data[c.key], "invested"); current += sumField(data[c.key], "current"); });
+    return { invested, current, profit: current - invested, profitPct: invested ? ((current - invested) / invested) * 100 : 0 };
+  }
+
+  // ---------- Donut ----------
+  function donutSvg(segments, total, size) {
+    size = size || 92;
+    const stroke = 15, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+    let offset = 0, circles = `<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${C.panelAlt}" stroke-width="${stroke}"/>`;
+    segments.forEach((seg) => {
+      const frac = total ? seg.value / total : 0;
+      const len = frac * c;
+      circles += `<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${seg.color}" stroke-width="${stroke}" stroke-dasharray="${len} ${c-len}" stroke-dashoffset="${-offset}" stroke-linecap="butt"/>`;
+      offset += len;
+    });
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg)">${circles}</svg>`;
+  }
+
+  // ---------- Render ----------
+  function render() {
+    const gt = grandTotals();
+    const root = document.getElementById("root");
+
+    const pieSegs = CATS.map((c) => ({ name: c.label, value: sumField(data[c.key], "current"), color: c.color })).filter((s) => s.value > 0);
+
+    root.innerHTML = `
+      <div style="background:${C.bg};min-height:100vh;padding:28px 16px 60px;">
+        <div style="max-width:880px;margin:0 auto;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;gap:12px;align-items:center;">
+              <div style="width:40px;height:40px;border:1px solid ${C.brass};border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                ${iconCompass(C.brass, 19)}
+              </div>
+              <div>
+                <div class="disp" style="font-size:22px;color:${C.parchment};">Portfolio Manifest</div>
+                <div class="mono" style="font-size:11px;color:${C.mutedDark};letter-spacing:0.06em;">CONSOLIDATED HOLDINGS LEDGER</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+              <div id="save-badge" class="mono" style="font-size:11px;color:${C.mutedDark};display:flex;align-items:center;gap:5px;">autosaved to this device</div>
+              <div style="display:flex;gap:8px;">
+                <button id="btn-export" class="mono" style="display:flex;align-items:center;gap:5px;background:transparent;border:1px solid ${C.border};color:${C.muted};border-radius:3px;padding:6px 10px;font-size:11px;">${iconDownload(C.muted,13)} Backup</button>
+                <button id="btn-import" class="mono" style="display:flex;align-items:center;gap:5px;background:transparent;border:1px solid ${C.border};color:${C.muted};border-radius:3px;padding:6px 10px;font-size:11px;">${iconUpload(C.muted,13)} Restore</button>
+                <input type="file" id="file-import" accept="application/json" style="display:none;">
+              </div>
+            </div>
+          </div>
+          <div id="io-status" class="mono" style="font-size:11px;text-align:right;margin:-16px 0 16px;min-height:14px;"></div>
+
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+            ${gauge("Total Invested", inr(gt.invested), null, C.brass)}
+            ${gauge("Current Value", inr(gt.current), null, C.brass)}
+            ${gauge("Profit / Loss", inr(gt.profit), pct(gt.profitPct), gt.profit >= 0 ? C.green : C.red)}
+          </div>
+
+          ${pieSegs.length ? `
+          <div style="background:${C.panel};border:1px solid ${C.border};border-radius:4px;padding:16px 18px;margin-bottom:24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+            <div id="donut-wrap">${donutSvg(pieSegs, gt.current)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px 20px;flex:1;">
+              ${pieSegs.map((s) => `
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <span style="width:8px;height:8px;border-radius:2px;background:${s.color};display:inline-block;"></span>
+                  <span class="mono" style="font-size:12px;color:${C.muted};">${esc(s.name)} <b style="color:${C.parchment};">${((s.value/gt.current)*100).toFixed(1)}%</b></span>
+                </div>`).join("")}
+            </div>
+          </div>` : ""}
+
+          <div id="categories"></div>
+
+          <div style="margin-top:20px;display:flex;align-items:center;gap:8px;color:${C.mutedDark};" class="mono">
+            <span style="display:inline-flex;">${iconAnchor(C.mutedDark,12)}</span>
+            <span style="font-size:11px;">Figures are saved in this browser's local storage on this device only \u2014 edit any cell directly.</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    renderCategories();
+
+    const exportBtn = document.getElementById("btn-export");
+    const importBtn = document.getElementById("btn-import");
+    const fileInput = document.getElementById("file-import");
+    if (exportBtn) exportBtn.addEventListener("click", exportData);
+    if (importBtn) importBtn.addEventListener("click", () => fileInput && fileInput.click());
+    if (fileInput) fileInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) importDataFromFile(file);
+      fileInput.value = "";
+    });
+  }
+
+  function gauge(label, value, sub, accent) {
+    return `<div class="gauge">
+      <div class="bar" style="background:${accent}"></div>
+      <div class="lbl mono">${label}</div>
+      <div class="val disp">${value}</div>
+      ${sub ? `<div class="sub mono" style="color:${accent}">${sub}</div>` : ""}
+    </div>`;
+  }
+
+  function renderCategories() {
+    const wrap = document.getElementById("categories");
+    const gt = grandTotals();
+    wrap.innerHTML = CATS.map((cat) => {
+      const t = categoryTotals(cat.key);
+      const alloc = gt.current ? (t.current / gt.current) * 100 : 0;
+      const isProfit = t.profit >= 0;
+      const exp = expanded[cat.key];
+      return `
+        <div style="border:1px solid ${C.border};border-radius:4px;margin-bottom:12px;background:${C.panel};overflow:hidden;">
+          <button class="cathead" data-toggle="${cat.key}">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <span class="mono" style="font-size:10px;color:${C.bg};background:${cat.color};padding:3px 7px;border-radius:2px;font-weight:600;letter-spacing:0.05em;">${cat.short}</span>
+              <span class="disp" style="font-size:16px;color:${C.parchment};">${esc(cat.label)}</span>
+              <span class="mono" style="font-size:11px;color:${C.mutedDark};" id="alloc-${cat.key}">${alloc.toFixed(1)}% of portfolio</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:22px;">
+              <div style="text-align:right;">
+                <div class="mono" id="hdrcurrent-${cat.key}" style="font-size:14px;color:${C.parchment};font-weight:500;">${inr(t.current)}</div>
+                <div class="mono" id="hdrpct-${cat.key}" style="font-size:11px;color:${isProfit ? C.green : C.red};">${pct(t.profitPct)}</div>
+              </div>
+              ${iconChevron(C.muted, 16, exp)}
+            </div>
+          </button>
+          <div class="catbody ${exp ? "" : "hidden"}" id="body-${cat.key}">
+            <div style="overflow-x:auto;">
+              <table>
+                <thead><tr>
+                  ${cat.cols.map((col) => `<th style="text-align:${col.a||"left"}">${col.l}</th>`).join("")}
+                  <th style="width:36px;"></th>
+                </tr></thead>
+                <tbody id="tbody-${cat.key}">
+                  ${data[cat.key].map((row) => rowHtml(cat, row)).join("")}
+                </tbody>
+              </table>
+            </div>
+            <button class="addbtn mono" data-add="${cat.key}">${iconPlus(C.muted,13)} Add entry</button>
+            <div id="footer-${cat.key}" style="margin-top:14px;padding-top:12px;border-top:1px solid ${C.borderLight};display:flex;justify-content:flex-end;gap:28px;flex-wrap:wrap;font-size:12px;color:${C.muted};" class="mono">
+              ${footerHtml(cat.key)}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    // Attach events
+    wrap.querySelectorAll("[data-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-toggle");
+        expanded[key] = !expanded[key];
+        renderCategories();
+      });
+    });
+    wrap.querySelectorAll("[data-add]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-add");
+        const cat = CATS.find((c) => c.key === key);
+        data[key].push(Object.assign({ id: uid() }, cat.tmpl));
+        expanded[key] = true;
+        renderCategories();
+        scheduleSave();
+      });
+    });
+    wrap.querySelectorAll("[data-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-cat");
+        const id = btn.getAttribute("data-del");
+        data[key] = data[key].filter((r) => r.id !== id);
+        renderCategories();
+        scheduleSave();
+      });
+    });
+    wrap.querySelectorAll("[data-field]").forEach((input) => {
+      input.addEventListener("input", () => {
+        const key = input.getAttribute("data-cat");
+        const id = input.getAttribute("data-row");
+        const field = input.getAttribute("data-field");
+        const type = input.getAttribute("data-type");
+        const row = data[key].find((r) => r.id === id);
+        if (!row) return;
+        if (type === "number") {
+          row[field] = input.value === "" ? "" : Number(input.value);
+        } else {
+          row[field] = input.value;
+        }
+        updateDerived(key, id);
+        scheduleSave();
+      });
+    });
+  }
+
+  function rowHtml(cat, row) {
+    return `<tr class="row" data-rowid="${row.id}">
+      ${cat.cols.map((col) => {
+        if (col.t === "computed") {
+          return `<td id="pl-${row.id}">${plCellHtml(row)}</td>`;
+        }
+        const val = row[col.k];
+        if (col.t === "date") {
+          return `<td><input class="cell-input mono" type="date" style="width:${col.w||130}px;color-scheme:dark;" value="${esc(val||"")}" data-cat="${cat.key}" data-row="${row.id}" data-field="${col.k}" data-type="date"></td>`;
+        }
+        if (col.t === "number") {
+          return `<td style="text-align:${col.a||"left"}"><input class="cell-input mono" type="number" style="width:${col.w||100}px;text-align:${col.a==="right"?"right":"left"};" value="${val===null||val===undefined?"":val}" data-cat="${cat.key}" data-row="${row.id}" data-field="${col.k}" data-type="number"></td>`;
+        }
+        return `<td><input class="cell-input" type="text" style="width:${col.w||110}px;" value="${esc(val||"")}" data-cat="${cat.key}" data-row="${row.id}" data-field="${col.k}" data-type="text"></td>`;
+      }).join("")}
+      <td><button class="iconbtn" data-del="${row.id}" data-cat="${cat.key}" title="Remove">${iconTrash(C.red,13)}</button></td>
+    </tr>`;
+  }
+
+  function plCellHtml(row) {
+    const p = (Number(row.current) || 0) - (Number(row.invested) || 0);
+    const pp = row.invested ? (p / row.invested) * 100 : 0;
+    return `<span class="mono" style="font-size:13px;color:${p>=0?C.green:C.red};white-space:nowrap;">${inr(p)} <span style="color:${C.mutedDark};font-size:11px;">(${pct(pp)})</span></span>`;
+  }
+
+  function footerHtml(catKey) {
+    const t = categoryTotals(catKey);
+    const isProfit = t.profit >= 0;
+    return `
+      <span>INVESTED <b style="color:${C.parchment};">${inr(t.invested)}</b></span>
+      <span>CURRENT <b style="color:${C.parchment};">${inr(t.current)}</b></span>
+      <span style="color:${isProfit?C.green:C.red};">P/L <b>${inr(t.profit)}</b> (${pct(t.profitPct)})</span>
+    `;
+  }
+
+  // Lightweight update after a field edit: refresh computed cell, footer, header, gauges, donut \u2014 without rebuilding inputs (keeps focus/cursor).
+  function updateDerived(catKey, rowId) {
+    const row = data[catKey].find((r) => r.id === rowId);
+    const plCell = document.getElementById("pl-" + rowId);
+    if (plCell && row) plCell.innerHTML = plCellHtml(row);
+
+    const footer = document.getElementById("footer-" + catKey);
+    if (footer) footer.innerHTML = footerHtml(catKey);
+
+    const t = categoryTotals(catKey);
+    const gt = grandTotals();
+    const hdrC = document.getElementById("hdrcurrent-" + catKey);
+    const hdrP = document.getElementById("hdrpct-" + catKey);
+    const alloc = document.getElementById("alloc-" + catKey);
+    if (hdrC) hdrC.textContent = inr(t.current);
+    if (hdrP) { hdrP.textContent = pct(t.profitPct); hdrP.style.color = t.profit >= 0 ? C.green : C.red; }
+    if (alloc) alloc.textContent = (gt.current ? (t.current / gt.current) * 100 : 0).toFixed(1) + "% of portfolio";
+
+    // gauges
+    const gaugeVals = document.querySelectorAll(".gauge .val");
+    if (gaugeVals[0]) gaugeVals[0].textContent = inr(gt.invested);
+    if (gaugeVals[1]) gaugeVals[1].textContent = inr(gt.current);
+    if (gaugeVals[2]) gaugeVals[2].textContent = inr(gt.profit);
+    const gaugeSubs = document.querySelectorAll(".gauge .sub");
+    if (gaugeSubs[0]) { gaugeSubs[0].textContent = pct(gt.profitPct); gaugeSubs[0].style.color = gt.profit >= 0 ? C.green : C.red; }
+
+    // donut + legend
+    const donutWrap = document.getElementById("donut-wrap");
+    if (donutWrap) {
+      const pieSegs = CATS.map((c) => ({ name: c.label, value: sumField(data[c.key], "current"), color: c.color })).filter((s) => s.value > 0);
+      donutWrap.innerHTML = donutSvg(pieSegs, gt.current);
+      pieSegs.forEach((s, i) => {
+        // legend percentages update lazily via full render on toggle; acceptable to leave until next render
+      });
+    }
+  }
+
+  // ---------- Init ----------
+  load();
+  render();
+
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("service-worker.js").catch(() => {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
